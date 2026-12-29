@@ -38,7 +38,17 @@ jobs:
           root_build = Path("build.gradle.kts")
           root_build.write_text(root_build.read_text().replace('version "8.5.2"', 'version "8.7.3"'))
           app_build = Path("app/build.gradle.kts")
-          app_build.write_text(app_build.read_text().replace("compileSdk = 34", "compileSdk = 35"))
+          app_build.write_text(
+              app_build.read_text()
+              .replace("compileSdk = 34", "compileSdk = 35")
+              .replace(
+                  "dependencies {\n",
+                  'dependencies {\n'
+                  '    implementation("com.google.errorprone:error_prone_annotations:2.27.1")\n'
+                  '    implementation("com.google.code.findbugs:jsr305:3.0.2")\n',
+                  1,
+              )
+          )
           settings = Path("settings.gradle.kts")
           settings.write_text(
               settings.read_text()
