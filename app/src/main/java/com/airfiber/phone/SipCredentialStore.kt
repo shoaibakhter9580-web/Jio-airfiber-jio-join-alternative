@@ -1,20 +1,30 @@
 package com.airfiber.phone
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
+/** Fields match the SIP account screen on the AirFiber router. */
 data class SipCredentials(
+    val accountName: String = "JioFiber",
+    val server: String,
+    val proxy: String,
     val username: String,
+    val login: String,
     val password: String,
     val domain: String,
-    val port: Int = 5060
+    val displayName: String = "",
+    val transport: String = "TLS",     // UDP, TCP, or TLS
+    val srtp: Boolean = false,
+    val registerRefreshSec: Int = 3600,
+    val keepAliveSec: Int = 15
 )
 
 /** Stores SIP details encrypted on the device. Nothing is written in plain text. */
 class SipCredentialStore(context: Context) {
 
-    private val prefs = EncryptedSharedPreferences.create(
+    private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
         context,
         "sip_secure",
         MasterKey.Builder(context)
@@ -26,20 +36,37 @@ class SipCredentialStore(context: Context) {
 
     fun save(c: SipCredentials) {
         prefs.edit()
-            .putString("user", c.username)
-            .putString("pass", c.password)
+            .putString("accountName", c.accountName)
+            .putString("server", c.server)
+            .putString("proxy", c.proxy)
+            .putString("username", c.username)
+            .putString("login", c.login)
+            .putString("password", c.password)
             .putString("domain", c.domain)
-            .putInt("port", c.port)
+            .putString("displayName", c.displayName)
+            .putString("transport", c.transport)
+            .putBoolean("srtp", c.srtp)
+            .putInt("refresh", c.registerRefreshSec)
+            .putInt("keepAlive", c.keepAliveSec)
             .apply()
     }
 
     fun load(): SipCredentials? {
-        val user = prefs.getString("user", null) ?: return null
+        val server = prefs.getString("server", null) ?: return null
+        fun str(key: String, default: String = "") = prefs.getString(key, default) ?: default
         return SipCredentials(
-            username = user,
-            password = prefs.getString("pass", "") ?: "",
-            domain = prefs.getString("domain", "") ?: "",
-            port = prefs.getInt("port", 5060)
+            accountName = str("accountName", "JioFiber"),
+            server = server,
+            proxy = str("proxy"),
+            username = str("username"),
+            login = str("login"),
+            password = str("password"),
+            domain = str("domain"),
+            displayName = str("displayName"),
+            transport = str("transport", "TLS"),
+            srtp = prefs.getBoolean("srtp", false),
+            registerRefreshSec = prefs.getInt("refresh", 3600),
+            keepAliveSec = prefs.getInt("keepAlive", 15)
         )
     }
 

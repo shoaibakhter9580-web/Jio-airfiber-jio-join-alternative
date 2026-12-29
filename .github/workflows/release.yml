@@ -46,12 +46,12 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tag="$GITHUB_REF_NAME"
           else
-            tag=v0.1.0-preview.1
+            tag=v0.1.0-preview.2
           fi
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx AirFiberPhone-preview.apk
           else
             gh release create "$tag" AirFiberPhone-preview.apk \
               --target "$GITHUB_SHA" --title "AirFiber Phone $tag" --prerelease \
-              --notes "Installable Android 9+ preview signed with a debug key. SIP registration and calling are unavailable."
+              --notes "Android 9+ preview with an updated SIP setup screen and Home, Contacts, and Keypad tabs. Signed with a debug key. SIP registration, calling, and phone contact sync are unavailable."
           fi

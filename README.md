@@ -8,21 +8,23 @@ This is a **scaffold, not a working calling app yet.**
 
 | Area | Status |
 |---|---|
-| Project, manifest, release workflow | Written, not compiled here |
+| Project and release workflow | Builds an installable Android 9+ preview |
 | Manual SIP setup screen, encrypted storage | Written, not tested |
 | Foreground service, 10 s Wi‑Fi watchdog, backoff | Written, not tested |
 | Lock-screen incoming call + Answer/Decline | Written, not tested |
 | Volume keys silence the ring (activity in foreground) | Written, not tested |
 | SIP engine (register, call, audio) | **Not implemented.** `UnwiredSipEngine` never registers |
-| Jio registration / OTP | Not implemented, see below |
+| Jio registration / OTP | Not implemented |
 | AdGuard Private DNS, SIP DNS fallback | Not implemented |
-| Home / Contacts / Keypad tabs, recents | Not implemented |
+| Home / Contacts / Keypad tabs | Included in the preview |
 
 Until `SipEngine` is backed by a real SIP library, the app will show "Not connected" and cannot place or receive calls.
 
+The Contacts tab is a placeholder. Call history is kept in memory and does not sync with the phone’s call log.
+
 ## SIP credentials
 
-SIP username, password, and domain are entered manually on the setup screen. They are stored with AES-256 encryption through `EncryptedSharedPreferences`. The app does not log in to the router and does not store router credentials.
+SIP account and connection details are entered manually on the setup screen. They are stored with AES-256 encryption through `EncryptedSharedPreferences`. The app does not log in to the router and does not store router credentials.
 
 ## Install the preview
 
