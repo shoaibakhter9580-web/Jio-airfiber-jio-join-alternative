@@ -50,7 +50,7 @@ class CallService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var store: SipCredentialStore
     private lateinit var ringer: CallRinger
-    private val engine: SipEngine = UnwiredSipEngine() // TODO: replace with the real SIP engine
+    private lateinit var engine: SipEngine
 
     private var nextAttemptAt = 0L
     private var backoffMs = BACKOFF_START_MS
@@ -60,6 +60,7 @@ class CallService : Service() {
         super.onCreate()
         store = SipCredentialStore(this)
         ringer = CallRinger(this)
+        engine = LinphoneSipEngine(this)
         createChannels()
 
         ServiceCompat.startForeground(
@@ -124,6 +125,7 @@ class CallService : Service() {
         scope.cancel()
         ringer.stop()
         engine.unregister()
+        (engine as? LinphoneSipEngine)?.shutdown()
         super.onDestroy()
     }
 

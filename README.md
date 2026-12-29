@@ -8,34 +8,34 @@ This is a **scaffold, not a working calling app yet.**
 
 | Area | Status |
 |---|---|
-| Project and release workflow | Builds an installable Android 9+ preview |
+| Project, manifest, release workflow | Written, not compiled here |
 | Manual SIP setup screen, encrypted storage | Written, not tested |
 | Foreground service, 10 s Wi‑Fi watchdog, backoff | Written, not tested |
 | Lock-screen incoming call + Answer/Decline | Written, not tested |
 | Volume keys silence the ring (activity in foreground) | Written, not tested |
-| SIP engine (register, call, audio) | **Not implemented.** `UnwiredSipEngine` never registers |
-| Jio registration / OTP | Not implemented |
+| SIP engine (register, call, audio) | `LinphoneSipEngine` written on Linphone SDK 5.5.49. Not compiled or tested |
+| Jio registration / OTP | Not implemented, see below |
 | AdGuard Private DNS, SIP DNS fallback | Not implemented |
-| Home / Contacts / Keypad tabs | Included in the preview |
+| Home / Contacts / Keypad tabs, recents | Not implemented |
 
-Until `SipEngine` is backed by a real SIP library, the app will show "Not connected" and cannot place or receive calls.
+Before testing, check these in the first build:
+- Linphone's own ringtone may play alongside `CallRinger`. If so, disable Linphone's ring in the SDK configuration.
+- Registration expiry follows the router's 3600 s setting only if it is applied to the account parameters. Confirm in the SDK docs.
+- Media encryption should be off (SRTP disabled). Confirm the SDK default.
 
-The Contacts tab is a placeholder. Call history is kept in memory and does not sync with the phone’s call log.
+Licensing: the Linphone SDK is GPL-licensed, with a commercial option from Belledonne. Publishing a public APK generally requires making the source available under GPL. This repository's source is public, so that is covered, but check the terms before distributing it elsewhere.
 
 ## SIP credentials
 
-SIP account and connection details are entered manually on the setup screen. They are stored with AES-256 encryption through `EncryptedSharedPreferences`. The app does not log in to the router and does not store router credentials.
-
-## Install the preview
-
-Download `AirFiberPhone-preview.apk` under Releases. The preview supports Android 9
-and newer and is signed with a debug key. SIP registration and calling are unavailable.
+SIP username, password, and domain are entered manually on the setup screen. They are stored with AES-256 encryption through `EncryptedSharedPreferences`. The app does not log in to the router and does not store router credentials.
 
 ## Build and release
 
-Use JDK 17, Gradle 8.9, and Android SDK Platform 35. Run `gradle assembleDebug`
-to build a locally installable preview. The Release APK workflow builds, verifies,
-and publishes the signed preview to GitHub Releases.
+1. Generate the Gradle wrapper once on your computer (needs Gradle 8.7 or newer):
+   `gradle wrapper --gradle-version 8.9`
+2. Create a signing key and add GitHub secrets: `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`.
+3. Commit everything, including `gradlew`, `gradlew.bat`, and `gradle/wrapper/`.
+4. Publish a release: `git tag v0.1.0 && git push origin v0.1.0`. The signed APK appears under Releases.
 
 ## Test checklist
 

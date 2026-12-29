@@ -3,18 +3,13 @@ name: Release APK
 on:
   push:
     tags: ['v*']
-    branches: [main]
-    paths: ['.github/workflows/release.yml']
-  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -24,34 +19,21 @@ jobs:
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease
+
+      - name: Sign APK
+        id: sign
+        uses: r0adkll/sign-android-release@v1
         with:
-          gradle-version: '8.9'
+          releaseDirectory: app/build/outputs/apk/release
+          signingKeyBase64: ${{ secrets.KEYSTORE_BASE64 }}
+          alias: ${{ secrets.KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
 
-      - uses: android-actions/setup-android@v3
+      - name: Publish to GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          packages: 'platforms;android-35 build-tools;35.0.0'
-
-      - name: Build and verify preview APK
-        env:
-          USE_MAVEN_CENTRAL_MIRROR: 'true'
-        run: |
-          gradle --no-daemon assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk AirFiberPhone-preview.apk
-          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --verbose AirFiberPhone-preview.apk
-
-      - name: Publish preview to GitHub Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            tag="$GITHUB_REF_NAME"
-          else
-            tag=v0.1.0-preview.2
-          fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx AirFiberPhone-preview.apk
-          else
-            gh release create "$tag" AirFiberPhone-preview.apk \
-              --target "$GITHUB_SHA" --title "AirFiber Phone $tag" --prerelease \
-              --notes "Android 9+ preview with an updated SIP setup screen and Home, Contacts, and Keypad tabs. Signed with a debug key. SIP registration, calling, and phone contact sync are unavailable."
-          fi
+          files: ${{ steps.sign.outputs.signedReleaseFile }}
