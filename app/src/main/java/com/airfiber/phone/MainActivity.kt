@@ -31,6 +31,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppRoot() {
     val ctx = LocalContext.current
+    // SipCredentialStore falls back to plain storage internally if encryption
+    // fails, rather than throwing, so it's safe to construct directly here.
     val store = remember { SipCredentialStore(ctx) }
     val favoritesStore = remember { FavoritesStore(ctx) }
     var saved by remember { mutableStateOf(store.load()) }

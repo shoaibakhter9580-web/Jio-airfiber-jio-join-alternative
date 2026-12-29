@@ -71,3 +71,15 @@ If you ever need to install on an older or x86 device (an emulator, for instance
 The most likely cause was the SIP calls in `LinphoneSipEngine.kt` — written from the Linphone documentation, not verified against the real library, and they run automatically a few seconds after launch (the Wi-Fi watchdog's first tick). If any method name in there doesn't match the actual SDK, it used to throw and close the whole app.
 
 That failure is now caught: a crash inside the SIP engine sets status to "Not connected" instead of killing the process. If the app still closes, the crash is somewhere else, and the exact text under `adb logcat -d | grep -A 20 "FATAL EXCEPTION"` is what's needed to find it — `Log.e("CallService", ...)` will also have written the SIP-specific errors to logcat even without a crash.
+
+## v0.2.0 hardening pass
+
+Two startup-time crash risks, fixed without needing a log file:
+
+- `SipCredentialStore` now falls back to plain app-private storage if `EncryptedSharedPreferences` fails to initialize (a known issue with the Android Keystore on some devices), instead of throwing on startup.
+- `CallService.onCreate` no longer lets a failure in the notification channel, the foreground-service start, or the SIP listener setup bring down the whole service.
+
+These are defensive fixes, not confirmed root causes — I have not seen an actual crash log from this app. If it still closes after this build, the real fix needs the output of:
+```
+adb logcat -d | grep -A 20 "FATAL EXCEPTION"
+```

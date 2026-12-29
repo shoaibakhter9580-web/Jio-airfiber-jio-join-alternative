@@ -12,8 +12,8 @@ android {
         applicationId = "com.airfiber.phone"
         minSdk = 28
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         // Linphone ships native libraries for 4 CPU architectures. Almost every
         // Android phone sold since ~2017 is arm64-v8a, so keeping only that one

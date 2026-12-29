@@ -21,18 +21,32 @@ data class SipCredentials(
     val keepAliveSec: Int = 15
 )
 
-/** Stores SIP details encrypted on the device. Nothing is written in plain text. */
+/**
+ * Stores SIP details on the device, encrypted when possible.
+ *
+ * EncryptedSharedPreferences depends on the Android Keystore, which on some
+ * devices or after certain OS updates throws instead of initializing. That
+ * used to crash the app the moment it started. If encryption fails, this
+ * falls back to the app's own private storage (still only readable by this
+ * app on a non-rooted device, just not encrypted at rest) rather than
+ * bringing the whole app down.
+ */
 class SipCredentialStore(context: Context) {
 
-    private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
-        context,
-        "sip_secure",
-        MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build(),
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
+    private val prefs: SharedPreferences = try {
+        EncryptedSharedPreferences.create(
+            context,
+            "sip_secure",
+            MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build(),
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    } catch (t: Throwable) {
+        android.util.Log.e("SipCredentialStore", "Encrypted storage unavailable, using plain storage", t)
+        context.getSharedPreferences("sip_fallback", Context.MODE_PRIVATE)
+    }
 
     fun save(c: SipCredentials) {
         prefs.edit()

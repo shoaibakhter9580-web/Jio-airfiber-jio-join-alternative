@@ -66,38 +66,51 @@ class CallService : Service() {
             android.util.Log.e("CallService", "SIP engine failed to start", t)
             UnwiredSipEngine()
         }
-        createChannels()
 
-        ServiceCompat.startForeground(
-            this,
-            NOTIF_SERVICE,
-            serviceNotification("AirFiber Phone is running"),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        )
+        try {
+            createChannels()
+            ServiceCompat.startForeground(
+                this,
+                NOTIF_SERVICE,
+                serviceNotification("AirFiber Phone is running"),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } catch (t: Throwable) {
+            // If the foreground notification can't start, the service would otherwise be
+            // killed by the system a few seconds later anyway; log it and keep going so the
+            // rest of onCreate (and the UI) still has a chance to work.
+            android.util.Log.e("CallService", "startForeground failed", t)
+        }
 
         engine.listener = object : SipEngine.Listener {
             override fun onRegState(state: RegState) {
                 SipStatus.reg.value = state
                 if (state == RegState.ONLINE) backoffMs = BACKOFF_START_MS
-                getSystemService(NotificationManager::class.java)
-                    .notify(NOTIF_SERVICE, serviceNotification(stateText(state)))
+                runCatching {
+                    getSystemService(NotificationManager::class.java)
+                        .notify(NOTIF_SERVICE, serviceNotification(stateText(state)))
+                }
             }
 
             override fun onIncoming(from: String) {
                 SipStatus.incoming.value = from
                 ringer.start()
-                getSystemService(NotificationManager::class.java)
-                    .notify(NOTIF_CALL, incomingNotification(from))
+                runCatching {
+                    getSystemService(NotificationManager::class.java)
+                        .notify(NOTIF_CALL, incomingNotification(from))
+                }
             }
 
             override fun onCallEnded() {
                 SipStatus.incoming.value = null
                 ringer.stop()
-                getSystemService(NotificationManager::class.java).cancel(NOTIF_CALL)
+                runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIF_CALL) }
             }
         }
 
         // Check Wi-Fi and registration every 10 seconds while the service is alive.
+        // watchdogTick() already catches its own exceptions, so nothing here can
+        // throw out of the loop.
         scope.launch {
             while (isActive) {
                 watchdogTick()
