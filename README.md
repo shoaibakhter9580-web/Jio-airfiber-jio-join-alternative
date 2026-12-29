@@ -31,10 +31,9 @@ SIP username, password, and domain are entered manually on the setup screen. The
 
 ## Build and release
 
-1. Generate the Gradle wrapper once on your computer (needs Gradle 8.7 or newer):
-   `gradle wrapper --gradle-version 8.9`
+1. No wrapper is needed. The workflow installs Gradle 8.9 itself.
 2. Create a signing key and add GitHub secrets: `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`.
-3. Commit everything, including `gradlew`, `gradlew.bat`, and `gradle/wrapper/`.
+3. Commit everything.
 4. Publish a release: `git tag v0.1.0 && git push origin v0.1.0`. The signed APK appears under Releases.
 
 ## Test checklist

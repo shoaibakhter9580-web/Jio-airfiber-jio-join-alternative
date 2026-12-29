@@ -67,7 +67,7 @@ class CallService : Service() {
             this,
             NOTIF_SERVICE,
             serviceNotification("AirFiber Phone is running"),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         )
 
         engine.listener = object : SipEngine.Listener {
