@@ -1,0 +1,107 @@
+name: Publish Linphone Preview
+
+on:
+  push:
+    branches: ['build/linphone-preview-7']
+    paths: ['.github/workflows/linphone-preview.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+
+      - name: Configure the Android build in the runner
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root_build = Path("build.gradle.kts")
+          root_build.write_text(root_build.read_text().replace('version "8.5.2"', 'version "8.7.3"'))
+          app_build = Path("app/build.gradle.kts")
+          app_build.write_text(
+              app_build.read_text()
+              .replace("compileSdk = 34", "compileSdk = 35")
+              .replace(
+                  "dependencies {\n",
+                  'dependencies {\n'
+                  '    implementation("com.google.errorprone:error_prone_annotations:2.27.1")\n'
+                  '    implementation("com.google.code.findbugs:jsr305:3.0.2")\n',
+                  1,
+              )
+          )
+          settings = Path("settings.gradle.kts")
+          settings.write_text(
+              settings.read_text()
+              .replace("/releases/android/maven_repository", "/releases/maven_repository")
+              .replace(
+                  "        mavenCentral()",
+                  '        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }\n'
+                  "        mavenCentral()",
+              )
+          )
+          PY
+
+      - name: Build and verify preview APK
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/preview.jks" -storetype JKS \
+            -storepass android -keypass android -alias preview -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=AirFiber Phone Preview"
+          gradle --no-daemon assembleRelease \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/preview.jks" \
+            -Pandroid.injected.signing.store.password=android \
+            -Pandroid.injected.signing.key.alias=preview \
+            -Pandroid.injected.signing.key.password=android
+          cp app/build/outputs/apk/release/app-release.apk AirFiberPhone-preview.apk
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --verbose AirFiberPhone-preview.apk
+
+      - name: Publish preview to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=v0.2.0-preview.1
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx AirFiberPhone-preview.apk
+          else
+            gh release create "$tag" AirFiberPhone-preview.apk \
+              --target "ac0eb16497b12e98ecd4a58fa07fd0920457b4b4" --title "AirFiber Phone $tag" --prerelease \
+              --notes "Preview built from ac0eb16 with Linphone SDK 5.5.49. ARM64-only preview with release shrinking enabled. Signed with a temporary preview key. JioAirFiber registration and calling have not been tested on a device."
+          fi
+
+      - name: Verify new release and delete superseded releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release_endpoint="repos/$GITHUB_REPOSITORY/releases"
+          gh api "$release_endpoint/tags/v0.2.0-preview.1" | jq -e \
+            --arg commit "ac0eb16497b12e98ecd4a58fa07fd0920457b4b4" \
+            '.target_commitish == $commit and (any(.assets[]; .name == "AirFiberPhone-preview.apk" and .state == "uploaded" and .size > 0))'
+          old_ids=(501944612 501929386 501914177 501902179 501887329 501871244)
+          release_ids=$(gh api --paginate "$release_endpoint?per_page=100" --jq '.[].id')
+          for id in "${old_ids[@]}"; do
+            if grep -Fxq "$id" <<< "$release_ids"; then
+              gh api --method DELETE "$release_endpoint/$id"
+              echo "Deleted old release $id"
+            fi
+          done
+          remaining=$(gh api --paginate "$release_endpoint?per_page=100" --jq '.[].tag_name')
+          test "$remaining" = "v0.2.0-preview.1"
