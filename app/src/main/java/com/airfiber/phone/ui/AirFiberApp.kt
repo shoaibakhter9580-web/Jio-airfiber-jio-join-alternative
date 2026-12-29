@@ -16,6 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.airfiber.phone.CallEntry
+import com.airfiber.phone.Contact
+import com.airfiber.phone.FavoritesStore
 import com.airfiber.phone.RegState
 
 // AirFiber's own palette. Not Google's colors or assets.
@@ -43,7 +46,14 @@ enum class Tab(val label: String, val glyph: String) {
 }
 
 @Composable
-fun AirFiberApp(reg: RegState, onCall: (String) -> Unit) {
+fun AirFiberApp(
+    reg: RegState,
+    calls: List<CallEntry>,
+    contacts: List<Contact>,
+    hasContactsPermission: Boolean,
+    favoritesStore: FavoritesStore,
+    onCall: (String) -> Unit
+) {
     var tab by remember { mutableStateOf(Tab.HOME) }
 
     Scaffold(
@@ -62,8 +72,14 @@ fun AirFiberApp(reg: RegState, onCall: (String) -> Unit) {
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
-                Tab.HOME -> HomeScreen(reg = reg, onCall = onCall)
-                Tab.CONTACTS -> ContactsScreen()
+                Tab.HOME -> HomeScreen(
+                    reg = reg, calls = calls, contacts = contacts,
+                    favoritesStore = favoritesStore, onCall = onCall
+                )
+                Tab.CONTACTS -> ContactsScreen(
+                    contacts = contacts, hasPermission = hasContactsPermission,
+                    favoritesStore = favoritesStore, onCall = onCall
+                )
                 Tab.KEYPAD -> KeypadScreen(reg = reg, onCall = onCall)
             }
         }

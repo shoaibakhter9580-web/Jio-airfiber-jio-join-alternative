@@ -14,26 +14,16 @@ data class CallEntry(
     val durationSec: Int = 0
 )
 
-data class Favorite(val name: String, val number: String)
-
 /**
- * In-memory call history for the AirFiber line. It is lost when the app is killed.
- * Replace with a Room database once the SIP engine is working.
+ * In-memory history of calls placed or received through the AirFiber SIP line.
+ * The system call log never sees these, since they don't use the cellular radio.
+ * Replace with a Room database so this survives the app being killed.
  */
 object CallHistory {
     private val _calls = MutableStateFlow<List<CallEntry>>(emptyList())
     val calls: StateFlow<List<CallEntry>> = _calls.asStateFlow()
 
-    private val _favorites = MutableStateFlow<List<Favorite>>(emptyList())
-    val favorites: StateFlow<List<Favorite>> = _favorites.asStateFlow()
-
     fun add(entry: CallEntry) {
         _calls.value = listOf(entry) + _calls.value
-    }
-
-    fun addFavorite(favorite: Favorite) {
-        if (_favorites.value.none { it.number == favorite.number }) {
-            _favorites.value = _favorites.value + favorite
-        }
     }
 }

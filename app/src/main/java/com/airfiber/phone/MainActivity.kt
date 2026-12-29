@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.airfiber.phone.ui.AirFiberApp
 import com.airfiber.phone.ui.AirFiberTheme
 import com.airfiber.phone.ui.SetupScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,20 +32,55 @@ class MainActivity : ComponentActivity() {
 fun AppRoot() {
     val ctx = LocalContext.current
     val store = remember { SipCredentialStore(ctx) }
+    val favoritesStore = remember { FavoritesStore(ctx) }
     var saved by remember { mutableStateOf(store.load()) }
     val reg by SipStatus.reg.collectAsState()
 
+    var hasContactsPermission by remember { mutableStateOf(ContactsRepository.hasContactsPermission(ctx)) }
+    var hasCallLogPermission by remember { mutableStateOf(ContactsRepository.hasCallLogPermission(ctx)) }
+    var contacts by remember { mutableStateOf<List<Contact>>(emptyList()) }
+    var systemCalls by remember { mutableStateOf<List<CallEntry>>(emptyList()) }
+    val airFiberCalls by CallHistory.calls.collectAsState()
+
     val permissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { }
+    ) {
+        hasContactsPermission = ContactsRepository.hasContactsPermission(ctx)
+        hasCallLogPermission = ContactsRepository.hasCallLogPermission(ctx)
+    }
 
     LaunchedEffect(Unit) {
         val needed = buildList {
             add(Manifest.permission.RECORD_AUDIO)
+            add(Manifest.permission.READ_CONTACTS)
+            add(Manifest.permission.READ_CALL_LOG)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         permissions.launch(needed.toTypedArray())
         if (saved != null) CallService.start(ctx)
+    }
+
+    // Load contacts and the system call log once permission is granted.
+    LaunchedEffect(hasContactsPermission, hasCallLogPermission) {
+        if (hasContactsPermission) {
+            contacts = withContext(Dispatchers.IO) { ContactsRepository.loadContacts(ctx) }
+        }
+        if (hasCallLogPermission) {
+            systemCalls = withContext(Dispatchers.IO) { ContactsRepository.loadCallLog(ctx) }
+        }
+    }
+
+    // Reload whenever the device reports contacts or the call log changed.
+    LaunchedEffect(hasContactsPermission, hasCallLogPermission) {
+        if (!hasContactsPermission && !hasCallLogPermission) return@LaunchedEffect
+        ContactsRepository.observeChanges(ctx).collect {
+            if (hasContactsPermission) {
+                contacts = withContext(Dispatchers.IO) { ContactsRepository.loadContacts(ctx) }
+            }
+            if (hasCallLogPermission) {
+                systemCalls = withContext(Dispatchers.IO) { ContactsRepository.loadCallLog(ctx) }
+            }
+        }
     }
 
     val creds = saved
@@ -54,16 +91,30 @@ fun AppRoot() {
             CallService.start(ctx)
         }
     } else {
-        AirFiberApp(reg = reg, onCall = { number ->
-            CallHistory.add(
-                CallEntry(
-                    number = number,
-                    name = null,
-                    direction = CallDirection.OUTGOING,
-                    timestamp = System.currentTimeMillis()
+        // AirFiber calls (this app's SIP line) merged with the phone's own call log, newest first.
+        val mergedCalls = remember(airFiberCalls, systemCalls, contacts) {
+            (airFiberCalls + systemCalls)
+                .map { e -> if (e.name == null) e.copy(name = ContactsRepository.nameFor(e.number, contacts)) else e }
+                .sortedByDescending { it.timestamp }
+        }
+
+        AirFiberApp(
+            reg = reg,
+            calls = mergedCalls,
+            contacts = contacts,
+            hasContactsPermission = hasContactsPermission,
+            favoritesStore = favoritesStore,
+            onCall = { number ->
+                CallHistory.add(
+                    CallEntry(
+                        number = number,
+                        name = ContactsRepository.nameFor(number, contacts),
+                        direction = CallDirection.OUTGOING,
+                        timestamp = System.currentTimeMillis()
+                    )
                 )
-            )
-            CallService.start(ctx, CallService.ACTION_DIAL, number)
-        })
+                CallService.start(ctx, CallService.ACTION_DIAL, number)
+            }
+        )
     }
 }

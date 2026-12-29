@@ -16,7 +16,7 @@ This is a **scaffold, not a working calling app yet.**
 | SIP engine (register, call, audio) | `LinphoneSipEngine` written on Linphone SDK 5.5.49. Not compiled or tested |
 | Jio registration / OTP | Not implemented, see below |
 | AdGuard Private DNS, SIP DNS fallback | Not implemented |
-| Home / Contacts / Keypad tabs, recents | Not implemented |
+| Home / Contacts / Keypad tabs, recents | Built |
 
 Before testing, check these in the first build:
 - Linphone's own ringtone may play alongside `CallRinger`. If so, disable Linphone's ring in the SDK configuration.
@@ -45,3 +45,14 @@ SIP username, password, and domain are entered manually on the setup screen. The
 - Wi‑Fi off then on: app re-registers within about 10 s, no repeated registration while Online
 - AdGuard Private DNS (`dns.adguard-dns.com`): registration still works
 - Android 14 full-screen intent permission granted and lock-screen ringing working
+
+## Contacts and favorites
+
+- Reads real contacts (name, number, photo) with `READ_CONTACTS`, and the system call log with `READ_CALL_LOG`.
+- AirFiber calls never appear in the system call log (SIP doesn't use the cellular radio), so recents merge `CallHistory` (this app's own calls) with the system log.
+- Favorites are chosen by hand from contacts and stored locally; tapping a favorite or a recent calls them directly.
+- The list refreshes automatically when contacts or the call log change on the device.
+
+## What "automatic" credentials would need
+
+Your router's local self-service page (seen at `jiofiber.local.html` / `192.168.31.1`) can issue SIP credentials itself, with an OTP step for permanent registration. This app does not call that page automatically, because the exact request format isn't known here. To add it, capture the real HTTP requests your phone sends during that flow (e.g. with an HTTP debugging proxy) and provide them; the app can then be made to call your own router's local page directly, without touching any other app's login.
