@@ -55,7 +55,12 @@ class LinphoneSipEngine(private val context: Context) : SipEngine {
     }
 
     override fun register(creds: SipCredentials) {
-        val c = core ?: createCore().also { core = it }
+        val c = try {
+            core ?: createCore().also { core = it }
+        } catch (t: Throwable) {
+            listener?.onRegState(RegState.FAILED)
+            return
+        }
         domain = creds.domain.substringBefore(':')
 
         c.clearAccounts()

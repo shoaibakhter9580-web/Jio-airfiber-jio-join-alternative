@@ -14,11 +14,23 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
+
+        // Linphone ships native libraries for 4 CPU architectures. Almost every
+        // Android phone sold since ~2017 is arm64-v8a, so keeping only that one
+        // cuts the APK to roughly a quarter of its unfiltered size.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 

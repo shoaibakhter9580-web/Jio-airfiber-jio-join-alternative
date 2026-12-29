@@ -60,7 +60,12 @@ class CallService : Service() {
         super.onCreate()
         store = SipCredentialStore(this)
         ringer = CallRinger(this)
-        engine = LinphoneSipEngine(this)
+        engine = try {
+            LinphoneSipEngine(this)
+        } catch (t: Throwable) {
+            android.util.Log.e("CallService", "SIP engine failed to start", t)
+            UnwiredSipEngine()
+        }
         createChannels()
 
         ServiceCompat.startForeground(
@@ -102,21 +107,33 @@ class CallService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_ANSWER -> {
-                ringer.stop()
-                getSystemService(NotificationManager::class.java).cancel(NOTIF_CALL)
-                engine.answer()
+        safely("onStartCommand(${intent?.action})") {
+            when (intent?.action) {
+                ACTION_ANSWER -> {
+                    ringer.stop()
+                    getSystemService(NotificationManager::class.java).cancel(NOTIF_CALL)
+                    engine.answer()
+                }
+                ACTION_DECLINE -> {
+                    ringer.stop()
+                    getSystemService(NotificationManager::class.java).cancel(NOTIF_CALL)
+                    engine.decline()
+                }
+                ACTION_SILENCE -> ringer.stop()
+                ACTION_DIAL -> intent.getStringExtra(EXTRA_NUMBER)?.let { engine.placeCall(it) }
             }
-            ACTION_DECLINE -> {
-                ringer.stop()
-                getSystemService(NotificationManager::class.java).cancel(NOTIF_CALL)
-                engine.decline()
-            }
-            ACTION_SILENCE -> ringer.stop()
-            ACTION_DIAL -> intent.getStringExtra(EXTRA_NUMBER)?.let { engine.placeCall(it) }
         }
         return START_STICKY
+    }
+
+    /** Runs a block that calls into the SIP engine; logs and reports FAILED instead of crashing the app. */
+    private inline fun safely(where: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            android.util.Log.e("CallService", "Failed in $where", t)
+            SipStatus.reg.value = RegState.FAILED
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -130,34 +147,42 @@ class CallService : Service() {
     }
 
     private fun watchdogTick() {
-        val creds = store.load() ?: return
+        try {
+            val creds = store.load() ?: return
 
-        if (!wifiUp()) {
-            wifiWasUp = false
-            if (SipStatus.reg.value != RegState.OFFLINE) {
-                engine.unregister()
-                SipStatus.reg.value = RegState.OFFLINE
+            if (!wifiUp()) {
+                wifiWasUp = false
+                if (SipStatus.reg.value != RegState.OFFLINE) {
+                    runCatching { engine.unregister() }
+                    SipStatus.reg.value = RegState.OFFLINE
+                }
+                return
             }
-            return
+
+            // Wi-Fi just came back: retry immediately instead of waiting out the backoff.
+            if (!wifiWasUp) {
+                wifiWasUp = true
+                nextAttemptAt = 0L
+                backoffMs = BACKOFF_START_MS
+            }
+
+            // Healthy: never re-register while online.
+            if (SipStatus.reg.value == RegState.ONLINE) return
+
+            val now = System.currentTimeMillis()
+            if (now < nextAttemptAt) return
+
+            SipStatus.reg.value = RegState.REGISTERING
+            engine.register(creds)
+            nextAttemptAt = now + backoffMs
+            backoffMs = (backoffMs * 2).coerceAtMost(BACKOFF_MAX_MS)
+        } catch (t: Throwable) {
+            // A bad call into the SIP SDK must never crash the whole app.
+            android.util.Log.e("CallService", "watchdogTick failed", t)
+            SipStatus.reg.value = RegState.FAILED
+            nextAttemptAt = System.currentTimeMillis() + backoffMs
+            backoffMs = (backoffMs * 2).coerceAtMost(BACKOFF_MAX_MS)
         }
-
-        // Wi-Fi just came back: retry immediately instead of waiting out the backoff.
-        if (!wifiWasUp) {
-            wifiWasUp = true
-            nextAttemptAt = 0L
-            backoffMs = BACKOFF_START_MS
-        }
-
-        // Healthy: never re-register while online.
-        if (SipStatus.reg.value == RegState.ONLINE) return
-
-        val now = System.currentTimeMillis()
-        if (now < nextAttemptAt) return
-
-        SipStatus.reg.value = RegState.REGISTERING
-        engine.register(creds)
-        nextAttemptAt = now + backoffMs
-        backoffMs = (backoffMs * 2).coerceAtMost(BACKOFF_MAX_MS)
     }
 
     private fun wifiUp(): Boolean {

@@ -56,3 +56,18 @@ SIP username, password, and domain are entered manually on the setup screen. The
 ## What "automatic" credentials would need
 
 Your router's local self-service page (seen at `jiofiber.local.html` / `192.168.31.1`) can issue SIP credentials itself, with an OTP step for permanent registration. This app does not call that page automatically, because the exact request format isn't known here. To add it, capture the real HTTP requests your phone sends during that flow (e.g. with an HTTP debugging proxy) and provide them; the app can then be made to call your own router's local page directly, without touching any other app's login.
+
+## Why the APK was so big, and what changed
+
+Two things made it large:
+
+1. **Native libraries for 4 CPU architectures.** The Linphone SDK bundles separate native code for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`, but a real phone only ever uses one. `app/build.gradle.kts` now restricts the build to `arm64-v8a`, which covers virtually every Android phone sold in the last several years. This alone should cut the APK to roughly a quarter of its previous size.
+2. **No shrinking on release builds.** `isMinifyEnabled` was `false`, so every unused icon and class shipped in the APK untouched. It's now `true`, with `isShrinkResources = true` and a `proguard-rules.pro` that keeps Linphone's classes intact (they're called from native code, so R8 can't see those references on its own).
+
+If you ever need to install on an older or x86 device (an emulator, for instance), add its ABI back to the `abiFilters` list.
+
+## If the app still closes right after opening
+
+The most likely cause was the SIP calls in `LinphoneSipEngine.kt` — written from the Linphone documentation, not verified against the real library, and they run automatically a few seconds after launch (the Wi-Fi watchdog's first tick). If any method name in there doesn't match the actual SDK, it used to throw and close the whole app.
+
+That failure is now caught: a crash inside the SIP engine sets status to "Not connected" instead of killing the process. If the app still closes, the crash is somewhere else, and the exact text under `adb logcat -d | grep -A 20 "FATAL EXCEPTION"` is what's needed to find it — `Log.e("CallService", ...)` will also have written the SIP-specific errors to logcat even without a crash.
