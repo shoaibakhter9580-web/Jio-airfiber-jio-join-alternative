@@ -1,0 +1,71 @@
+name: Publish Linphone Preview
+
+on:
+  push:
+    branches: ['build/linphone-preview']
+    paths: ['.github/workflows/linphone-preview.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+
+      - name: Configure the Android build in the runner
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root_build = Path("build.gradle.kts")
+          root_build.write_text(root_build.read_text().replace('version "8.5.2"', 'version "8.7.3"'))
+          app_build = Path("app/build.gradle.kts")
+          app_build.write_text(app_build.read_text().replace("compileSdk = 34", "compileSdk = 35"))
+          settings = Path("settings.gradle.kts")
+          settings.write_text(
+              settings.read_text()
+              .replace("/releases/android/maven_repository", "/releases/maven_repository")
+              .replace(
+                  "        mavenCentral()",
+                  '        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }\n'
+                  "        mavenCentral()",
+              )
+          )
+          PY
+
+      - name: Build and verify preview APK
+        run: |
+          gradle --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk AirFiberPhone-preview.apk
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --verbose AirFiberPhone-preview.apk
+
+      - name: Publish preview to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=v0.1.0-preview.3
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx AirFiberPhone-preview.apk
+          else
+            gh release create "$tag" AirFiberPhone-preview.apk \
+              --target "20710e1dd311ae0e8737ed6c6dd7e51552a8fcb2" --title "AirFiber Phone $tag" --prerelease \
+              --notes "Preview built from 20710e1 with Linphone SDK 5.5.49. Signed with a debug key. JioAirFiber registration and calling have not been tested on a device."
+          fi
